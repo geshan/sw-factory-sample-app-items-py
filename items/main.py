@@ -39,8 +39,14 @@ def health() -> dict[str, str]:
 
 
 @app.get("/items", response_model=list[ItemResponse])
-def list_items(item_status: ItemStatus | None = Query(default=None, alias="status")) -> list[dict[str, object]]:
-    return [item.to_dict() for item in service.list_items(status=item_status)]
+def list_items(
+    item_status: ItemStatus | None = Query(default=None, alias="status"),
+    q: str | None = Query(default=None),
+) -> list[dict[str, object]]:
+    return [
+        item.to_dict()
+        for item in service.list_items(status=item_status, search_query=q)
+    ]
 
 
 @app.post("/items", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)

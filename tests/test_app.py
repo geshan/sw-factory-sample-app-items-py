@@ -79,3 +79,71 @@ def test_api_error_responses() -> None:
 
     bad_status = client.post("/items", json={"title": "Valid", "status": "invalid"})
     assert bad_status.status_code == 422
+
+
+def test_search_items_by_title_partial_match() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Write unit tests", "status": "in_progress"})
+
+    for query in ("reco", "read", "ded re"):
+        resp = client.get("/items", params={"q": query})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data) == 1
+        assert data[0]["title"] == "Recommended reading"
+
+
+def test_search_items_by_title_case_insensitive() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Other task", "status": "done"})
+
+    for query in ("RECO", "ReAd", "RECOMMENDED READING"):
+        resp = client.get("/items", params={"q": query})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data) == 1
+        assert data[0]["title"] == "Recommended reading"
+
+
+def test_search_items_no_match() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+
+    resp = client.get("/items", params={"q": "nonexistentsearchterm"})
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_search_items_empty_query() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Deploy service", "status": "done"})
+
+    resp_empty = client.get("/items", params={"q": ""})
+    assert resp_empty.status_code == 200
+    assert len(resp_empty.json()) == 2
+
+    resp_missing = client.get("/items")
+    assert resp_missing.status_code == 200
+    assert len(resp_missing.json()) == 2
+
+
+def test_search_items_combined_with_status_and_service() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Recommended tools", "status": "done"})
+
+    resp = client.get("/items", params={"q": "reco", "status": "done"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["title"] == "Recommended tools"
+
+    store = ItemService()
+    store.create_item("Recommended reading", status="todo")
+    store.create_item("Another item", status="done")
+    assert [i.title for i in store.list_items(search_query="READ")] == ["Recommended reading"]
+    assert len(store.list_items(search_query="")) == 2
+    assert store.list_items(search_query="missing") == []
