@@ -79,3 +79,92 @@ def test_api_error_responses() -> None:
 
     bad_status = client.post("/items", json={"title": "Valid", "status": "invalid"})
     assert bad_status.status_code == 422
+
+
+def test_service_list_items_title_search() -> None:
+    store = ItemService()
+    store.create_item("Recommended reading", status="todo")
+    store.create_item("Draft [v2] notes (WIP)", status="in_progress")
+    store.create_item("Café menu", status="done")
+
+    assert [i.title for i in store.list_items(title="reco")] == ["Recommended reading"]
+    assert [i.title for i in store.list_items(title="READ")] == ["Recommended reading"]
+    assert [i.title for i in store.list_items(title="ReCo")] == ["Recommended reading"]
+    assert [i.title for i in store.list_items(title="  reco  ")] == ["Recommended reading"]
+
+    # Empty / whitespace-only returns all items
+    assert len(store.list_items(title=None)) == 3
+    assert len(store.list_items(title="")) == 3
+    assert len(store.list_items(title="   ")) == 3
+
+    # Special and non-ASCII characters
+    assert [i.title for i in store.list_items(title="[v2]")] == ["Draft [v2] notes (WIP)"]
+    assert [i.title for i in store.list_items(title="(wip)")] == ["Draft [v2] notes (WIP)"]
+    assert [i.title for i in store.list_items(title="café")] == ["Café menu"]
+
+    # Combined status + title filter
+    assert [i.title for i in store.list_items(status="todo", title="reco")] == ["Recommended reading"]
+    assert store.list_items(status="done", title="reco") == []
+
+    # No matches
+    assert store.list_items(title="nonexistent_match_string") == []
+
+
+def test_api_search_items_by_title() -> None:
+    client = TestClient(app)
+
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Daily standup", "status": "done"})
+    client.post("/items", json={"title": "Café & [special] *items*", "status": "todo"})
+
+    # 1. Partial match (lowercase)
+    resp_lower = client.get("/items", params={"title": "reco"})
+    assert resp_lower.status_code == 200
+    assert [item["title"] for item in resp_lower.json()] == ["Recommended reading"]
+
+    # 2. Partial match (uppercase / mixed case)
+    resp_upper = client.get("/items", params={"title": "READ"})
+    assert resp_upper.status_code == 200
+    assert [item["title"] for item in resp_upper.json()] == ["Recommended reading"]
+
+    resp_mixed = client.get("/items", params={"title": "ReCo"})
+    assert resp_mixed.status_code == 200
+    assert [item["title"] for item in resp_mixed.json()] == ["Recommended reading"]
+
+    # Alternative query parameter `q`
+    resp_q = client.get("/items", params={"q": "reco"})
+    assert resp_q.status_code == 200
+    assert [item["title"] for item in resp_q.json()] == ["Recommended reading"]
+
+    # 3. Empty / no results
+    resp_none = client.get("/items", params={"title": "nonexistent_match_string"})
+    assert resp_none.status_code == 200
+    assert resp_none.json() == []
+
+    # 4. No query parameter returns full unfiltered list
+    resp_all = client.get("/items")
+    assert resp_all.status_code == 200
+    assert len(resp_all.json()) == 3
+
+    # Empty / whitespace query parameter returns full unfiltered list
+    assert len(client.get("/items", params={"title": ""}).json()) == 3
+    assert len(client.get("/items", params={"title": "   "}).json()) == 3
+
+    # Special & non-ASCII characters
+    resp_special = client.get("/items", params={"title": "[special]"})
+    assert resp_special.status_code == 200
+    assert [item["title"] for item in resp_special.json()] == ["Café & [special] *items*"]
+
+    resp_unicode = client.get("/items", params={"title": "CAFÉ"})
+    assert resp_unicode.status_code == 200
+    assert [item["title"] for item in resp_unicode.json()] == ["Café & [special] *items*"]
+
+    # Combined status + title filter
+    resp_combined = client.get("/items", params={"status": "todo", "title": "reco"})
+    assert resp_combined.status_code == 200
+    assert [item["title"] for item in resp_combined.json()] == ["Recommended reading"]
+
+    resp_combined_empty = client.get("/items", params={"status": "done", "title": "reco"})
+    assert resp_combined_empty.status_code == 200
+    assert resp_combined_empty.json() == []
+
