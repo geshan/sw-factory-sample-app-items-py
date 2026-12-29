@@ -30,12 +30,15 @@ class ItemService:
         self._items: dict[int, Item] = {}
         self._next_id = 1
 
-    def list_items(self, status: str | None = None) -> list[Item]:
+    def list_items(self, status: str | None = None, q: str | None = None) -> list[Item]:
         if status is not None and status not in VALID_STATUSES:
             raise ValueError(f"Invalid status: {status}")
         items = list(self._items.values())
         if status is not None:
             items = [item for item in items if item.status == status]
+        if q is not None:
+            search = q.lower()
+            items = [item for item in items if search in item.title.lower()]
         return items
 
     def get_item(self, item_id: int) -> Item:

@@ -79,3 +79,71 @@ def test_api_error_responses() -> None:
 
     bad_status = client.post("/items", json={"title": "Valid", "status": "invalid"})
     assert bad_status.status_code == 422
+
+
+def test_service_search_by_title() -> None:
+    store = ItemService()
+    store.create_item("Recommended reading", status="todo")
+    store.create_item("Read documentation", status="done")
+    store.create_item("Write tests", status="todo")
+
+    assert [item.title for item in store.list_items(q="reco")] == ["Recommended reading"]
+    assert [item.title for item in store.list_items(q="READ")] == ["Recommended reading", "Read documentation"]
+    assert [item.title for item in store.list_items(status="todo", q="READ")] == ["Recommended reading"]
+    assert store.list_items(q="nonexistent") == []
+    assert len(store.list_items(q=None)) == 3
+
+
+def test_search_items_by_title_partial_match() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Write tests", "status": "in_progress"})
+
+    response = client.get("/items", params={"q": "reco"})
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["title"] == "Recommended reading"
+
+
+def test_search_items_by_title_case_insensitivity() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Deploy service", "status": "done"})
+
+    response = client.get("/items", params={"q": "READ"})
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["title"] for item in data] == ["Recommended reading"]
+
+
+def test_search_items_no_match_returns_empty() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+
+    response = client.get("/items", params={"q": "nonexistent"})
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_search_items_no_query_returns_all() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Write tests", "status": "done"})
+
+    response = client.get("/items")
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["title"] for item in data] == ["Recommended reading", "Write tests"]
+
+
+def test_search_items_combined_with_status_filter() -> None:
+    client = TestClient(app)
+    client.post("/items", json={"title": "Recommended reading", "status": "todo"})
+    client.post("/items", json={"title": "Read release notes", "status": "done"})
+
+    response = client.get("/items", params={"q": "read", "status": "done"})
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["title"] for item in data] == ["Read release notes"]
+
