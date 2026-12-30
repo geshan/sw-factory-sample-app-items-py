@@ -9,6 +9,9 @@ VALID_STATUSES = ("todo", "in_progress", "done")
 class ItemNotFoundError(KeyError):
     """Raised when an item ID does not exist."""
 
+    def __str__(self) -> str:
+        return BaseException.__str__(self)
+
 
 @dataclass
 class Item:
@@ -87,6 +90,12 @@ class ItemService:
             if status not in VALID_STATUSES:
                 raise ValueError(f"Invalid status: {status}")
             item.status = status
+        return item
+
+    def delete_item(self, item_id: int) -> Item:
+        item = self._items.pop(item_id, None)
+        if item is None:
+            raise ItemNotFoundError(f"Item {item_id} not found")
         return item
 
     def clear(self) -> None:

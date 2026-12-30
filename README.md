@@ -27,24 +27,37 @@ In Google Cloud Shell, use **Web Preview -> Change port -> 8080** to view the ap
 
 ## Try the Endpoints
 
+The app starts pre-loaded with 5 sample items (IDs `1` through `5`, covering `todo`, `in_progress`, and `done`), so `GET /items` returns data immediately.
+
 ```bash
 # 1. Health check
 curl http://localhost:8080/health
 
-# 2. Create an item
+# 2. List all items (or filter by status: todo, in_progress, done)
+curl http://localhost:8080/items
+curl "http://localhost:8080/items?status=todo"
+
+# 3. Create an item
 curl -X POST http://localhost:8080/items \
   -H "Content-Type: application/json" \
   -d '{"title": "Write demo tests", "description": "Cover edge cases", "status": "todo"}'
-
-# 3. List all items (or filter by status: todo, in_progress, done)
-curl http://localhost:8080/items
-curl "http://localhost:8080/items?status=todo"
 
 # 4. Update an item
 curl -X PATCH http://localhost:8080/items/1 \
   -H "Content-Type: application/json" \
   -d '{"status": "in_progress"}'
+
+# 5. Delete an item
+curl -i -X DELETE http://localhost:8080/items/1
 ```
+
+### Delete Item Endpoint
+
+`DELETE /items/{item_id}` removes an existing item by its integer `item_id` (also documented in Swagger UI at `/docs`):
+
+- `204 No Content`: Item deleted successfully (empty response body).
+- `404 Not Found`: No item exists with the given `item_id` (returns `{"detail": "Item <item_id> not found"}`).
+- `422 Unprocessable Content`: `item_id` is not a valid integer.
 
 ## Run Tests
 
