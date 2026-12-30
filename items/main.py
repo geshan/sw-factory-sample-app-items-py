@@ -39,8 +39,16 @@ def health() -> dict[str, str]:
 
 
 @app.get("/items", response_model=list[ItemResponse])
-def list_items(item_status: ItemStatus | None = Query(default=None, alias="status")) -> list[dict[str, object]]:
-    return [item.to_dict() for item in service.list_items(status=item_status)]
+def list_items(
+    item_status: ItemStatus | None = Query(default=None, alias="status"),
+    q: str | None = Query(default=None, description="Case-insensitive partial title search"),
+    search: str | None = Query(default=None, description="Alias for q; case-insensitive partial title search"),
+) -> list[dict[str, object]]:
+    search_query = q if (q is not None and q.strip()) else search
+    return [
+        item.to_dict()
+        for item in service.list_items(status=item_status, search=search_query)
+    ]
 
 
 @app.post("/items", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)
